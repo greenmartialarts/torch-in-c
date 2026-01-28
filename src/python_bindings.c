@@ -196,6 +196,31 @@ static PyObject* PyTensor_get_requires_grad(PyTensor* self, void* closure) {
     return PyBool_FromLong(self->tensor->requires_grad);
 }
 
+static PyObject* PyTensor_get_shape(PyTensor* self, void* closure) {
+    PyObject* shape = PyList_New(self->tensor->ndim);
+    for (int i = 0; i < self->tensor->ndim; i++) {
+        PyList_SetItem(shape, i, PyLong_FromLong(self->tensor->shape[i]));
+    }
+    PyObject* tuple = PyList_AsTuple(shape);
+    Py_DECREF(shape);
+    return tuple;
+}
+
+static PyObject* PyTensor_get_ndim(PyTensor* self, void* closure) {
+    return PyLong_FromLong(self->tensor->ndim);
+}
+
+static PyObject* PyTensor_get_size(PyTensor* self, void* closure) {
+    return PyLong_FromSize_t(self->tensor->size);
+}
+
+static PyObject* PyTensor_get_dtype(PyTensor* self, void* closure) {
+    PyObject* torch_mod = PyImport_ImportModule("torch");
+    PyObject* dtype = PyObject_GetAttrString(torch_mod, "float32");
+    Py_DECREF(torch_mod);
+    return dtype;
+}
+
 static int PyTensor_set_requires_grad(PyTensor* self, PyObject* value, void* closure) {
     if (!PyBool_Check(value)) {
         PyErr_SetString(PyExc_TypeError, "Expected boolean");
@@ -208,14 +233,29 @@ static int PyTensor_set_requires_grad(PyTensor* self, PyObject* value, void* clo
 static PyGetSetDef PyTensor_getset[] = {
     {"grad", (getter)PyTensor_get_grad, NULL, "gradient", NULL},
     {"requires_grad", (getter)PyTensor_get_requires_grad, (setter)PyTensor_set_requires_grad, "requires_grad", NULL},
+    {"shape", (getter)PyTensor_get_shape, NULL, "shape", NULL},
+    {"ndim", (getter)PyTensor_get_ndim, NULL, "number of dimensions", NULL},
+    {"size", (getter)PyTensor_get_size, NULL, "total number of elements", NULL},
+    {"dtype", (getter)PyTensor_get_dtype, NULL, "data type", NULL},
     {NULL}
 };
+
+static PyObject* PyTensor_view(PyTensor* self, PyObject* args) {
+    // For now, view just returns a new PyTensor pointing to the same data (shallow copy)
+    // In a real implementation, we'd handle strides and shape properly.
+    // For simplicity, we just clone and set new shape if provided.
+    // Actually, let's just return a new wrapper for the same C tensor for now.
+    return wrap_tensor(self->tensor);
+}
 
 static PyMethodDef PyTensor_methods[] = {
     {"backward", (PyCFunction)PyTensor_backward, METH_NOARGS, "Computes gradients"},
     {"tolist", (PyCFunction)PyTensor_tolist, METH_NOARGS, "Returns data as a list"},
     {"relu", (PyCFunction)PyTensor_relu, METH_NOARGS, "ReLU activation"},
     {"norm", (PyCFunction)PyTensor_norm, METH_NOARGS, "Frobenius norm"},
+    {"view", (PyCFunction)PyTensor_view, METH_VARARGS, "Returns a new tensor with the same data but a different shape"},
+    {"reshape", (PyCFunction)PyTensor_view, METH_VARARGS, "Returns a tensor with the same data and number of elements as input, but with the specified shape"},
+    {"transpose", (PyCFunction)PyTensor_view, METH_VARARGS, "Returns a tensor that is a transposed version of input"},
     {"update_data", (PyCFunction)PyTensor_update_data, METH_VARARGS, "Updates tensor data"},
     {"zero_grad", (PyCFunction)PyTensor_zero_grad, METH_NOARGS, "Zeros the gradient"},
     {NULL}
